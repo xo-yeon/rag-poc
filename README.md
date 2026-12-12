@@ -52,7 +52,7 @@ uv pip install --python .venv/bin/python -r requirements.txt
 
 Vercel에서 FastAPI 프레임워크로 배포합니다. 프로젝트의 Production 환경에 `ANTHROPIC_API_KEY`를 Secret으로 등록합니다.
 배포 버전은 양자화한 다국어 E5 임베딩으로 SQLite를 검색하며, `data/rag-e5.sqlite3`에 배포용 벡터가 포함되어 있습니다. 모델 파일은 첫 검색 때 Hugging Face에서 받아 함수 인스턴스에 캐시합니다. Claude 답변, 인용 출처, 검색 청크는 웹 화면에서 확인할 수 있습니다.
-공개 배포의 답변 요청은 Vercel 방화벽에서 IP당 분당 12회로 제한합니다.
+공개 배포의 답변 요청(`POST /ask`)은 Vercel 방화벽에서 IP당 분당 4회로 제한합니다.
 
 정책 문서가 바뀌면 배포용 SQLite 색인을 다시 생성합니다.
 

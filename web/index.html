@@ -144,6 +144,10 @@ byId("question-form").addEventListener("submit", async (event) => {
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({question: text, top_k: Number(byId("top-k").value)})
     });
+    if (response.status === 429) {
+      status.textContent = "답변 요청 한도에 도달했습니다. 잠시 후 다시 시도해 주세요.";
+      return;
+    }
     const result = await response.json();
     if (!response.ok) {
       status.textContent = typeof result.detail === "string" ? result.detail : "요청을 처리하지 못했습니다.";
