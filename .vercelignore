@@ -1,4 +1,5 @@
 .env
+.env.*
 .bootstrap/
 .vercel-model/
 .venv/
