@@ -1,6 +1,5 @@
 from datetime import date
 import os
-import sqlite3
 from typing import Annotated
 
 import anthropic
@@ -9,7 +8,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, StringConstraints
 
-from rag.store import ROOT, USE_E5, retrieve, summary
+from rag.store import ROOT, USE_E5, DatabaseError, retrieve, summary
 
 load_dotenv(ROOT / ".env")
 DEFAULT_MODEL = "claude-sonnet-5-5"
@@ -40,7 +39,7 @@ class Question(BaseModel):
 def search(query):
     try:
         return retrieve(query.question, query.top_k)
-    except (sqlite3.Error, ValueError) as exc:
+    except (DatabaseError, ValueError) as exc:
         raise HTTPException(503, "SQLite 색인을 확인해 주세요. python -m rag.store") from exc
 
 
@@ -48,7 +47,7 @@ def search(query):
 def health():
     try:
         return {**summary(), "min_score": MIN_SCORE}
-    except (sqlite3.Error, ValueError) as exc:
+    except (DatabaseError, ValueError) as exc:
         raise HTTPException(503, "SQLite 색인을 확인해 주세요. python -m rag.store") from exc
 
 

@@ -14,6 +14,10 @@ from rag import e5
 ROOT = Path(__file__).resolve().parents[1]
 DOCUMENTS = ROOT / "data" / "documents.json"
 USE_E5 = os.getenv("RAG_EMBEDDING_BACKEND") == "e5"
+if USE_E5 and not hasattr(sqlite3.Connection, "enable_load_extension"):
+    import pysqlite3 as sqlite3
+
+DatabaseError = sqlite3.Error
 DATABASE = ROOT / "data" / ("rag-e5.sqlite3" if USE_E5 else "rag.sqlite3")
 MODEL = e5.MODEL if USE_E5 else "BAAI/bge-m3"
 REVISION = e5.REVISION if USE_E5 else "5617a9f61b028005a4858fdac845db406aefb181"
