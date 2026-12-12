@@ -29,7 +29,7 @@ SQLite 확장 로딩을 지원하는 Python 3.12를 사용합니다. 아래 예�
 
 ```zsh
 uv venv --python 3.12 .venv
-uv pip install --python .venv/bin/python -r requirements-local.txt
+uv pip install --python .venv/bin/python -r requirements.txt
 .venv/bin/python -m rag.store
 ```
 
@@ -48,8 +48,11 @@ uv pip install --python .venv/bin/python -r requirements-local.txt
 
 ## Vercel 배포
 
+[공개 프로토타입](https://rag-poc-seven.vercel.app) · [제출용 PDF](output/pdf/public-policy-rag-prototype.pdf)
+
 Vercel에서 FastAPI 프레임워크로 배포합니다. 프로젝트의 Production 환경에 `ANTHROPIC_API_KEY`를 Secret으로 등록합니다.
 배포 버전은 양자화한 다국어 E5 임베딩으로 SQLite를 검색하며, `data/rag-e5.sqlite3`에 배포용 벡터가 포함되어 있습니다. 모델 파일은 첫 검색 때 Hugging Face에서 받아 함수 인스턴스에 캐시합니다. Claude 답변, 인용 출처, 검색 청크는 웹 화면에서 확인할 수 있습니다.
+공개 배포의 답변 요청은 Vercel 방화벽에서 IP당 분당 12회로 제한합니다.
 
 정책 문서가 바뀌면 배포용 SQLite 색인을 다시 생성합니다.
 
