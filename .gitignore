@@ -1,0 +1,9 @@
+.env
+.bootstrap/
+.venv/
+.vercel/
+.vercel-model/
+__pycache__/
+*.py[cod]
+data/*.sqlite3*
+!data/rag-e5.sqlite3

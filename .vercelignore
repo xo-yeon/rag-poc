@@ -1,0 +1,7 @@
+.env
+.bootstrap/
+.vercel-model/
+.venv/
+__pycache__/
+data/rag.sqlite3*
+output/

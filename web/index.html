@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>공공정책 RAG 에이전트</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #132e30; background: #f4f8f6; }
+    body { margin: 0; border-top: 6px solid #09685b; }
+    main { max-width: 760px; margin: auto; padding: 48px 22px 56px; }
+    header p { color: #3a5756; line-height: 1.6; }
+    h1 { margin: 0; font-size: clamp(2rem, 6vw, 3rem); letter-spacing: -.055em; }
+    h2 { margin: 0 0 15px; font-size: 1.35rem; letter-spacing: -.035em; }
+    form, section { margin-top: 24px; padding: 22px; background: white; border: 1px solid #c5d9d2; border-radius: 12px; }
+    label { font-weight: 650; }
+    textarea { display: block; box-sizing: border-box; width: 100%; resize: vertical; margin: 8px 0 12px; padding: 11px; font: inherit; border: 1px solid #8aa9a0; border-radius: 7px; }
+    .controls, .examples { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    button { padding: 8px 12px; border: 1px solid #8aa9a0; border-radius: 6px; background: #fff; color: #125e52; font: inherit; cursor: pointer; }
+    button[type=submit] { margin-left: auto; border-color: #09685b; background: #09685b; color: #fff; font-weight: 700; }
+    button:disabled { opacity: .65; cursor: wait; }
+    .examples { margin-top: 12px; }
+    .examples button { font-size: .9rem; }
+    a { color: #086359; text-underline-offset: 3px; }
+    #status { min-height: 1.5em; margin: 13px 0 0; }
+    #status:empty { display: none; }
+    #answer-text, .excerpt { white-space: pre-wrap; line-height: 1.7; overflow-wrap: anywhere; }
+    details { margin: 10px 0; padding: 10px 0; border-top: 1px solid #d7e5e1; }
+    summary { cursor: pointer; }
+    .meta { font-size: .875rem; color: #3a5756; }
+    li { padding: 3px 0; }
+    @media (max-width: 540px) { main { padding-top: 30px; } form, section { padding: 16px; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>공공정책 RAG 에이전트</h1>
+    <p>정책브리핑 자료를 검색하고, Claude가 근거와 함께 답변합니다.</p>
+  </header>
+  <form id="question-form">
+    <label for="question">정책에 대해 질문하세요</label>
+    <textarea id="question" rows="3" maxlength="1000" required></textarea>
+    <div class="controls">
+      <label for="top-k">검색할 청크 수</label>
+      <select id="top-k">
+        <option>1</option><option>2</option><option>3</option><option>4</option>
+        <option selected>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option>
+      </select>
+      <label><input type="checkbox" id="search-only"> 검색 결과만 보기</label>
+      <button type="submit" id="submit">질문하기</button>
+    </div>
+    <div class="examples" aria-label="예시 질문">
+      <button type="button">청년월세 지원</button><button type="button">문화누리카드</button>
+    </div>
+    <p id="status" role="status"></p>
+  </form>
+  <section id="answer" hidden>
+    <h2>답변</h2>
+    <p id="answer-text"></p>
+    <div id="references" hidden>
+      <h3>답변에 인용된 출처</h3>
+      <ol id="source-list"></ol>
+    </div>
+  </section>
+  <section id="retrieval" hidden>
+    <h2>검색된 청크</h2>
+    <div id="chunk-list"></div>
+  </section>
+</main>
+<script>
+const byId = (id) => document.getElementById(id);
+const question = byId("question");
+const searchOnly = byId("search-only");
+const submit = byId("submit");
+const status = byId("status");
+const exampleQuestions = [
+  "2026년 청년월세 지원은 한 달에 최대 얼마이고, 얼마나 오래 받을 수 있어?",
+  "2026년 문화누리카드의 기본 지원금은 1인당 얼마인가요?"
+];
+document.querySelectorAll(".examples button").forEach((button, index) => {
+  button.addEventListener("click", () => {
+    question.value = exampleQuestions[index];
+    question.focus();
+  });
+});
+searchOnly.addEventListener("change", () => {
+  submit.textContent = searchOnly.checked ? "검색" : "질문하기";
+});
+
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function sourceLink(source, label) {
+  const link = element("a", label);
+  link.href = source.url;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  return link;
+}
+
+function presentResult(result) {
+  byId("answer").hidden = !result.answer;
+  byId("answer-text").textContent = result.answer || "";
+  const citations = result.citations || [];
+  byId("references").hidden = citations.length === 0;
+  byId("source-list").replaceChildren(...citations.map((source) => {
+    const row = document.createElement("li");
+    row.append(
+      sourceLink(source, source.title),
+      element("div", source.publisher + " · " + source.published_at, "meta"),
+      ...source.excerpts.map((item) => element("p", item, "excerpt"))
+    );
+    return row;
+  }));
+  byId("retrieval").hidden = false;
+  byId("chunk-list").replaceChildren(...result.chunks.map((chunk) => {
+    const detail = document.createElement("details");
+    detail.append(
+      element("summary", chunk.title + " · 유사도 " + chunk.score.toFixed(3)),
+      element("p", chunk.text, "excerpt"),
+      sourceLink(chunk, "정책브리핑 원문")
+    );
+    return detail;
+  }));
+}
+
+byId("question-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const text = question.value.trim();
+  if (!text) {
+    status.textContent = "질문을 입력해 주세요.";
+    return;
+  }
+  const search = searchOnly.checked;
+  submit.disabled = true;
+  status.textContent = search ? "관련 자료를 찾는 중입니다." : "관련 자료를 찾고 답변을 만드는 중입니다.";
+  try {
+    const response = await fetch(search ? "/search" : "/ask", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({question: text, top_k: Number(byId("top-k").value)})
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      status.textContent = typeof result.detail === "string" ? result.detail : "요청을 처리하지 못했습니다.";
+      return;
+    }
+    presentResult(result);
+    status.textContent = "";
+  } catch {
+    status.textContent = "응답을 받지 못했습니다. 잠시 후 다시 시도해 주세요.";
+  } finally {
+    submit.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
