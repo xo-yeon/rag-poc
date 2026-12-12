@@ -54,6 +54,6 @@ Vercel에서 FastAPI 프레임워크로 배포합니다. 프로젝트의 Product
 정책 문서가 바뀌면 배포용 SQLite 색인을 다시 생성합니다.
 
 ```zsh
-uv pip install --python .venv/bin/python -r requirements.txt
+uv pip install --python .venv/bin/python -r pyproject.toml
 RAG_EMBEDDING_BACKEND=e5 .venv/bin/python -m rag.store
 ```
