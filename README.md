@@ -1,8 +1,8 @@
 # 공공정책 RAG PoC
 
 정책브리핑의 2026년 복지·지원 정책 문서 10건으로 한국어 질문에 답하는 로컬 PoC입니다.
-문서와 질문은 BAAI/bge-m3로 로컬에서 임베딩하고, SQLite와 sqlite-vec에서 코사인 거리로 가까운 청크를 검색합니다.
-Claude API에는 질문과 유사도 기준을 통과한 청크 및 해당 출처의 제목·게시일·발행처를 보냅니다.
+문서와 질문은 multilingual-e5-large로 로컬에서 임베딩하고, Neon Postgres(pgvector)에서 코사인 거리로 가까운 청크를 검색합니다.
+Claude API에는 질문과 리랭크 기준을 통과한 청크 및 해당 출처의 제목·게시일·발행처를 보냅니다.
 
 ## 실행
 
@@ -25,24 +25,20 @@ curl -s http://127.0.0.1:8000/ask \
 
 ## 환경과 색인 다시 만들기
 
-SQLite 확장 로딩을 지원하는 Python 3.12를 사용합니다. 아래 예시는 uv를 사용합니다.
+Neon 프로젝트에서 pgvector를 쓸 수 있는 Postgres를 만들고 연결 문자열을 `.env`의 `DATABASE_URL`에 넣습니다. `.env.example`을 참고하세요.
 
 ```zsh
 uv venv --python 3.12 .venv
 uv pip install --python .venv/bin/python -r requirements.txt
-.venv/bin/python -m rag.store
+.venv/bin/python -m rag.store   # data/documents.json을 청크로 나눠 임베딩하고 Neon에 저장
 ```
 
-`.env`가 새 환경에 없다면 `.env.example`을 복사하고 `ANTHROPIC_API_KEY`를 입력합니다.
-임베딩 모델은 첫 색인 생성 때 약 2.3 GB를 내려받아 Hugging Face 캐시에 저장합니다.
-`data/documents.json`은 색인에 사용한 정책브리핑 텍스트와 출처 목록입니다.
-원문을 다시 수집하려면 `.venv/bin/python -m rag.collect`를 먼저 실행합니다.
-수집기는 공공누리 제1유형 마크를 확인하고 본문 텍스트를 저장합니다. [정책브리핑 저작권 정책](https://www.korea.kr/guide/copyRight.do)
-
-`data/rag.sqlite3`에 검색용 청크와 1,024차원 벡터가 저장됩니다. 본문은 최대 500자로 자르고 100자씩 겹치게 분할합니다. 벡터에는 청크 내용과 문서 제목을 함께 반영합니다.
-검색 기본값은 5개이며, `RAG_MIN_SCORE`로 코사인 유사도 기준값을 바꿀 수 있습니다. 초기값은 0.45입니다.
-기본 생성 모델은 Claude Sonnet 5.5이며 `ANTHROPIC_MODEL`로 변경할 수 있습니다.
-청크가 기준값을 통과하지 않거나 Claude가 근거를 인용하지 않으면 근거 부족 메시지를 표시합니다.
+- 크레딧은 Claude에서만 씁니다. 임베딩(multilingual-e5-large, 1,024차원)과 리랭크(bge-reranker-v2-m3-int8)는 로컬 모델이라 비용이 없습니다.
+- 검색: pg_trgm 키워드 상위 30개 + pgvector 코사인 상위 30개 → RRF(k=60) → 상위 20개를 BGE로 리랭크 → 점수 `RAG_RERANK_MIN_SCORE`(기본 0.5) 이상인 최대 5개만 사용합니다. 통과한 청크가 없으면 Claude 호출 없이 근거 부족 메시지를 표시합니다.
+- 답변은 Claude Haiku(`ANTHROPIC_MODEL`)가 통과한 청크만 보고 인용과 함께 작성하고, Claude Sonnet(`CLAUDE_EVAL_MODEL`)이 조각별로 인용 근거와 대조해 100점 만점으로 검수합니다. 80점 이상이고 문제 조각이 없으면 표시합니다.
+- 미달하면 `MAX_REWRITES`(기본 1)번까지 다시 쓰고, 끝까지 미달하면 최고점 답변에서 근거가 확인된 문장만 보여 줍니다.
+- 답변이 나온 질문은 Neon `answer_cache`에 저장해 같은 질문은 Claude를 다시 호출하지 않습니다. 색인을 다시 만들면 캐시도 비워집니다.
+- 원문을 다시 수집하려면 `.venv/bin/python -m rag.collect`를 먼저 실행합니다. [정책브리핑 저작권 정책](https://www.korea.kr/guide/copyRight.do)
 
 자료는 수집 시점의 정책 안내입니다. 실제 신청 가능 여부는 답변의 원문 링크에서 확인할 수 있습니다.
 
@@ -50,13 +46,8 @@ uv pip install --python .venv/bin/python -r requirements.txt
 
 [공개 프로토타입](https://rag-poc-seven.vercel.app) · [제출용 PDF](output/pdf/public-policy-rag-prototype.pdf)
 
-Vercel에서 FastAPI 프레임워크로 배포합니다. 프로젝트의 Production 환경에 `ANTHROPIC_API_KEY`를 Secret으로 등록합니다.
-배포 버전은 양자화한 다국어 E5 임베딩으로 SQLite를 검색하며, `data/rag-e5.sqlite3`에 배포용 벡터가 포함되어 있습니다. 모델 파일은 첫 검색 때 Hugging Face에서 받아 함수 인스턴스에 캐시합니다. Claude 답변, 인용 출처, 검색 청크는 웹 화면에서 확인할 수 있습니다.
+Vercel에서 FastAPI 프레임워크로 배포합니다. 프로젝트의 Production 환경에 `ANTHROPIC_API_KEY`, `DATABASE_URL`을 Secret으로 등록합니다.
+배포 버전은 양자화한 다국어 E5 임베딩으로 Neon pgvector를 검색합니다. 모델 파일은 첫 검색 때 Hugging Face에서 받아 함수 인스턴스에 캐시합니다. Claude 답변, 인용 출처, 검색 청크는 웹 화면에서 확인할 수 있습니다.
 공개 배포의 답변 요청(`POST /ask`)은 Vercel 방화벽에서 IP당 분당 4회로 제한합니다.
 
-정책 문서가 바뀌면 배포용 SQLite 색인을 다시 생성합니다.
-
-```zsh
-uv pip install --python .venv/bin/python -r pyproject.toml
-RAG_EMBEDDING_BACKEND=e5 .venv/bin/python -m rag.store
-```
+정책 문서가 바뀌면 `python -m rag.store`를 다시 실행해 Neon 색인을 갱신합니다.

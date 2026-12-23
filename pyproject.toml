@@ -5,12 +5,9 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "anthropic==2.20.0",
     "fastapi==0.168.0",
-    "numpy==2.5.5",
-    "onnxruntime==1.32.0",
-    "pysqlite3-binary==0.5.4.post2; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "fastembed>=0.7",
+    "psycopg[binary]>=3.2,<4",
     "python-dotenv==1.2.4",
-    "sqlite-vec==0.1.9",
-    "tokenizers==0.23.3",
 ]
 
 [tool.vercel]

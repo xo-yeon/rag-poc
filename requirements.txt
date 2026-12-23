@@ -3,9 +3,7 @@ beautifulsoup4==4.15.0
 fastapi==0.168.0
 python-dotenv==1.2.4
 requests==2.34.2
-sentence-transformers==5.7.0
-sqlite-vec==0.1.9
 streamlit==1.68.0
-torch==2.15.0
-transformers==5.27.1
 uvicorn==0.56.0
+psycopg[binary]>=3.2,<4
+fastembed>=0.7

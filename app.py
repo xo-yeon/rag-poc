@@ -11,13 +11,13 @@ try:
     health.raise_for_status()
     index = health.json()
 except requests.RequestException:
-    st.error("FastAPI 또는 SQLite 색인에 연결할 수 없습니다. 실행 절차는 README를 확인해 주세요.")
+    st.error("FastAPI 또는 Neon 색인에 연결할 수 없습니다. 실행 절차는 README를 확인해 주세요.")
     st.stop()
 
 with st.sidebar:
     st.header("검색 설정")
     st.write(f"문서 **{index['documents']}건** · 청크 **{index['chunks']}개**")
-    st.caption(f"로컬 임베딩 · {index['embedding_model']}")
+    st.caption(f"Neon pgvector · {index['embedding_model']}")
     top_k = st.slider("검색할 청크 수", 1, 10, 5)
     search_only = st.checkbox("검색 결과만 보기")
     st.caption(f"Claude에 전달하는 청크의 최소 코사인 유사도는 {index['min_score']:.2f}입니다.")
@@ -60,6 +60,12 @@ if "last_result" in st.session_state:
         st.markdown(data["answer"])
         if data["model"]:
             st.caption(data["model"])
+        check = data.get("evaluation")
+        if check and check.get("error"):
+            st.caption(f"Claude 검수: {check['error']}")
+        elif check:
+            note = f"Claude 검수 {check['score']}/100 · " + ("통과" if check["passed"] else "기준 미달 — 근거가 확인된 문장만 표시") + f" · 평가 {check['attempts']}회" + (" · 저장된 답변" if data.get("cached") else "")
+            (st.caption if check["passed"] else st.warning)(note)
         if data["citations"]:
             st.subheader("답변에 인용된 출처")
             for source in data["citations"]:
