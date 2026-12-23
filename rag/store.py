@@ -10,15 +10,14 @@ import psycopg
 from dotenv import load_dotenv
 from psycopg.rows import dict_row
 
-from rag import search
+from rag import e5, search
 
 ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env")
-DOCUMENTS = ROOT / "data" / "documents.json"
 DatabaseError = psycopg.Error
-MODEL = os.getenv("EMBEDDING_MODEL", "intfloat/multilingual-e5-large")
-REVISION = "fastembed"
-DIMENSION = int(os.getenv("EMBEDDING_DIMENSION", "1024"))
+MODEL = e5.MODEL
+REVISION = e5.REVISION
+DIMENSION = 384
 
 SCHEMA = f"""
 CREATE EXTENSION IF NOT EXISTS vector;
@@ -37,6 +36,7 @@ CREATE TABLE chunks (
     id INTEGER PRIMARY KEY,
     document_id TEXT NOT NULL REFERENCES documents(id),
     ordinal INTEGER NOT NULL,
+    locator TEXT NOT NULL,
     text TEXT NOT NULL,
     search_text TEXT NOT NULL,
     embedding vector({DIMENSION}) NOT NULL,
@@ -66,16 +66,8 @@ def connect():
         yield connection
 
 
-@lru_cache(maxsize=1)
-def embedder():
-    from fastembed import TextEmbedding
-
-    return TextEmbedding(model_name=MODEL)
-
-
 def embed(texts, *, query=False):
-    prefix = ("query: " if query else "passage: ") if "e5" in MODEL else ""
-    vectors = embedder().embed([prefix + text for text in texts], batch_size=16)
+    vectors = e5.encode(texts, query=query)
     return ["[" + ",".join(f"{float(value):.6f}" for value in vector) + "]" for vector in vectors]
 
 
@@ -98,7 +90,7 @@ def cache_put(key, payload):
             "ON CONFLICT (key) DO NOTHING", (key, Jsonb(payload)))
 
 
-def chunk_text(text, size=500, overlap=100):
+def chunk_text(text, size=800, overlap=120):
     start = 0
     while start < len(text):
         end = min(start + size, len(text))
@@ -115,20 +107,16 @@ def chunk_text(text, size=500, overlap=100):
         start = end - overlap
 
 
-def index_documents():
-    documents = json.loads(DOCUMENTS.read_text(encoding="utf-8"))
-    if not documents:
-        raise ValueError("색인할 문서가 없습니다.")
-    chunks = [
-        (document, ordinal, chunk)
-        for document in documents
-        for ordinal, chunk in enumerate(chunk_text(document["text"]), start=1)
-    ]
-    if not chunks:
-        raise ValueError("색인할 청크가 없습니다.")
+def write_index(documents, chunks):
+    """documents: dicts; chunks: dicts(document_id, ordinal, locator, text, embed_text).
+
+    Everything is replaced in one transaction, so searches keep using the old data until commit.
+    """
     print(f"문서 {len(documents)}건, 청크 {len(chunks)}개 임베딩 중", flush=True)
-    searchable = [f"{document['title']}\n{chunk}" for document, _, chunk in chunks]
-    vectors = embed(searchable)
+    vectors = []
+    for start in range(0, len(chunks), 256):
+        vectors.extend(embed([chunk["embed_text"] for chunk in chunks[start:start + 256]]))
+        print(f"  {min(start + 256, len(chunks))}/{len(chunks)}", flush=True)
     with connect() as connection:
         with connection.cursor() as cursor:
             cursor.execute(SCHEMA)
@@ -137,14 +125,12 @@ def index_documents():
                     %(id)s, %(title)s, %(publisher)s, %(published_at)s,
                     %(url)s, %(license)s, %(license_url)s
                 )
-            """, [{key: document[key] for key in (
-                "id", "title", "publisher", "published_at", "url", "license", "license_url"
-            )} for document in documents])
+            """, documents)
             cursor.executemany(
-                "INSERT INTO chunks VALUES (%s, %s, %s, %s, %s, %s::vector)",
-                [(rowid, document["id"], ordinal, chunk, text, vector)
-                 for rowid, ((document, ordinal, chunk), text, vector)
-                 in enumerate(zip(chunks, searchable, vectors), start=1)],
+                "INSERT INTO chunks VALUES (%s, %s, %s, %s, %s, %s, %s::vector)",
+                [(rowid, chunk["document_id"], chunk["ordinal"], chunk["locator"], chunk["text"],
+                  chunk["embed_text"], vector)
+                 for rowid, (chunk, vector) in enumerate(zip(chunks, vectors), start=1)],
             )
             cursor.execute(
                 "INSERT INTO index_metadata VALUES (1, %s, %s) "
@@ -169,7 +155,7 @@ def summary():
 
 
 COLUMNS = """d.title, d.publisher, d.published_at, d.url, d.license, d.license_url,
-                   c.id AS chunk_id, c.ordinal AS chunk_number, c.text"""
+                   c.id AS chunk_id, c.ordinal AS chunk_number, c.locator, c.text"""
 
 
 def semantic_rows(connection, vector):
@@ -202,7 +188,3 @@ def retrieve(question, top_k):
         keyword = keyword_rows(connection, question)
     fused = search.rrf(keyword, semantic)[:search.FUSED]
     return search.rerank(question, fused)[:top_k]
-
-
-if __name__ == "__main__":
-    index_documents()

@@ -1,9 +1,6 @@
 anthropic==2.20.0
-beautifulsoup4==4.15.0
 fastapi==0.168.0
-python-dotenv==1.2.4
-requests==2.34.2
-streamlit==1.68.0
-uvicorn==0.56.0
+fastembed==0.10.0
 psycopg[binary]>=3.2,<4
-fastembed>=0.7
+python-dotenv==1.2.4
+streamlit>=1.62,<2

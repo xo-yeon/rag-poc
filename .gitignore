@@ -7,3 +7,5 @@
 .vercel-model/
 __pycache__/
 *.py[cod]
+data/public/*
+!data/public/*.source.json

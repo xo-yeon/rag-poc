@@ -29,8 +29,8 @@ def generate(question, eligible, key, feedback=None):
     content = [*documents, {"type": "text", "text": question}]
     if feedback:
         content.append({"type": "text", "text":
-            "이전 답변에서 근거가 확인되지 않은 부분: " + feedback
-            + "\n문서에 있는 내용만 사용해 다시 작성하세요."})
+            "[내부 검수 메모, 답변에서 언급 금지] 근거가 확인되지 않은 부분: " + feedback
+            + "\n이전 답변이나 검수 사실은 언급하지 말고, 문서에 있는 내용만으로 처음부터 새로 답하세요."})
     with anthropic.Anthropic(api_key=key, timeout=65, max_retries=0) as client:
         message = client.messages.create(
             model=os.getenv("ANTHROPIC_MODEL") or DEFAULT_MODEL,

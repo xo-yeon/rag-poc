@@ -1,0 +1,13 @@
+{
+  "title": "국가표준식품성분 DB 10.4",
+  "publisher": "농촌진흥청",
+  "edition": "2026 · 10.4",
+  "url": "https://www.nics.go.kr/food/kfi/notice/view?bbsSnn=41",
+  "license": "공공누리 제1유형 (출처표시)",
+  "standard_basis": "가식부 100 g",
+  "unit_row": true,
+  "sheets": [
+    "국가표준식품성분 Database 10.4"
+  ],
+  "food_code_sheet": "부록1)식품코드 연계표"
+}
